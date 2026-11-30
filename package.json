@@ -1,0 +1,21 @@
+{
+  "name": "table-proof-page",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "双稿 JSON 排版校样页：合并格方向键导航、表头读屏文案、按稳定编号换稿续读",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host --port 8080",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.6.3",
+    "vite": "^6.3.5",
+    "vitest": "^2.1.9"
+  }
+}

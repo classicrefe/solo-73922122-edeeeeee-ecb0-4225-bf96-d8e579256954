@@ -1,0 +1,25 @@
+{
+  "name": "坏稿-合并重叠",
+  "rowCount": 2,
+  "colCount": 2,
+  "rowIds": ["r1", "r2"],
+  "colIds": ["c1", "c2"],
+  "columnHeaders": [
+    { "text": "子1", "layer": 0, "start": 0 },
+    { "text": "子2", "layer": 0, "start": 1 },
+    { "text": "内1", "layer": 1, "start": 0 },
+    { "text": "内2", "layer": 1, "start": 1 }
+  ],
+  "rowHeaders": [
+    { "text": "甲", "layer": 0, "start": 0 },
+    { "text": "乙", "layer": 0, "start": 1 },
+    { "text": "甲内", "layer": 1, "start": 0 },
+    { "text": "乙内", "layer": 1, "start": 1 }
+  ],
+  "cells": [
+    { "rowId": "r1", "colId": "c1", "value": "宽格", "width": 2 },
+    { "rowId": "r1", "colId": "c2", "value": "重叠格" },
+    { "rowId": "r2", "colId": "c1", "value": "c" },
+    { "rowId": "r2", "colId": "c2", "value": "d" }
+  ]
+}

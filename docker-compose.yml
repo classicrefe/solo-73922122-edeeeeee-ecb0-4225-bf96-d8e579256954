@@ -1,0 +1,10 @@
+services:
+  proof-page:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: table-proof-page:latest
+    container_name: table-proof-page
+    ports:
+      - "8080:80"
+    restart: unless-stopped

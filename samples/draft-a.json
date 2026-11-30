@@ -1,0 +1,38 @@
+{
+  "name": "初稿 A（旧行列顺序）",
+  "rowCount": 4,
+  "colCount": 4,
+  "rowIds": ["r1", "r2", "r3", "r4"],
+  "colIds": ["Q1", "Q2", "Q3", "Q4"],
+  "columnHeaders": [
+    { "id": "ch-east", "text": "东区", "layer": 0, "start": 0, "span": 2 },
+    { "id": "ch-west", "text": "西区", "layer": 0, "start": 2, "span": 2 },
+    { "id": "ch-q1", "text": "一季度", "layer": 1, "start": 0 },
+    { "id": "ch-q2", "text": "二季度", "layer": 1, "start": 1 },
+    { "id": "ch-q3", "text": "三季度", "layer": 1, "start": 2 },
+    { "id": "ch-q4", "text": "四季度", "layer": 1, "start": 3 }
+  ],
+  "rowHeaders": [
+    { "id": "rh-food", "text": "食品类", "layer": 0, "start": 0, "span": 2 },
+    { "id": "rh-goods", "text": "日用类", "layer": 0, "start": 2, "span": 2 },
+    { "id": "rh-r1", "text": "坚果", "layer": 1, "start": 0 },
+    { "id": "rh-r2", "text": "饮料", "layer": 1, "start": 1 },
+    { "id": "rh-r3", "text": "纸巾", "layer": 1, "start": 2 },
+    { "id": "rh-r4", "text": "清洁", "layer": 1, "start": 3 }
+  ],
+  "cells": [
+    { "rowId": "r1", "colId": "Q1", "value": "10" },
+    { "rowId": "r1", "colId": "Q2", "value": "12" },
+    { "rowId": "r1", "colId": "Q3", "value": "9" },
+    { "rowId": "r1", "colId": "Q4", "value": "11" },
+    { "rowId": "r2", "colId": "Q1", "value": "20" },
+    { "rowId": "r2", "colId": "Q2", "value": "22" },
+    { "rowId": "r2", "colId": "Q3", "value": "18" },
+    { "rowId": "r2", "colId": "Q4", "value": "24" },
+    { "rowId": "r3", "colId": "Q1", "value": "半年合并-东", "width": 2 },
+    { "rowId": "r3", "colId": "Q3", "value": "半年合并-西", "width": 2 },
+    { "rowId": "r4", "colId": "Q1", "value": "40" },
+    { "rowId": "r4", "colId": "Q2", "value": "跨季合并", "width": 2, "height": 1 },
+    { "rowId": "r4", "colId": "Q4", "value": "44" }
+  ]
+}
