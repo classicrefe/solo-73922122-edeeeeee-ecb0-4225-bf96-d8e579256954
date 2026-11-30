@@ -1,17 +1,29 @@
+import { applyErrata, valueAt } from './errata';
 import { firstLanding, isValidLanding, move, readAt } from './navigate';
 import { parseDraft } from './parse';
-import type { Direction, Landing, ProofState, Reading, SlotId } from './types';
+import type {
+  ApplyErrataResult,
+  CellValue,
+  Direction,
+  ErrataEntry,
+  Landing,
+  ProofState,
+  Reading,
+  SlotId,
+} from './types';
 
 export function initialState(): ProofState {
   return {
     slots: {
-      A: { id: 'A', source: '', layout: null, error: null },
-      B: { id: 'B', source: '', layout: null, error: null },
+      A: { id: 'A', source: '', layout: null, error: null, raw: null },
+      B: { id: 'B', source: '', layout: null, error: null, raw: null },
     },
     active: null,
     landing: null,
     announcement: null,
     notice: null,
+    errata: [],
+    correctedSource: null,
   };
 }
 
@@ -68,7 +80,14 @@ export function loadDraft(state: ProofState, slotId: SlotId, source: string): Pr
 
   slot.source = source;
   slot.layout = newLayout;
+  slot.raw = parsed as ProofState['slots'][SlotId]['raw'];
   slot.error = null;
+
+  // A 稿被成功替换后，旧清单与旧更正稿均针对旧 A，作废；B 稿替换不影响清单（应用时再复核）
+  if (slotId === 'A' && hadLayout) {
+    next.errata = [];
+    next.correctedSource = null;
+  }
 
   if (!hadLayout) {
     if (next.active === null) {
@@ -146,3 +165,112 @@ export function currentReading(state: ProofState): Reading | null {
   const layout = state.slots[state.active].layout;
   return layout ? readAt(layout, state.landing) : null;
 }
+
+// ---- 勘误清单 ---------------------------------------------------------------
+
+/**
+ * 把当前落点（A 稿上的一个合并前单格）加入勘误清单，更正值取自 B 稿同编号单格。
+ * 同一位置重复加入时刷新该条（改前/改后按当前两稿重取）。
+ */
+export function addErrataEntry(state: ProofState, landing: Landing): ProofState {
+  const next = structuredClone(state);
+  const layoutA = next.slots.A.layout;
+  const layoutB = next.slots.B.layout;
+  if (!layoutA || !layoutB) {
+    next.notice = '需先载入 A、B 两份稿件才能登记勘误';
+    return next;
+  }
+  const atA = valueAt(layoutA, landing.rowId, landing.colId);
+  const atB = valueAt(layoutB, landing.rowId, landing.colId);
+  if (!atA.found) {
+    next.notice = `A 稿缺少位置 ${landing.rowId}/${landing.colId}，无法登记`;
+    return next;
+  }
+  if (!atB.found) {
+    next.notice = `B 稿缺少位置 ${landing.rowId}/${landing.colId}，无法登记（应用时也会因此退回）`;
+    return next;
+  }
+  const entry: ErrataEntry = {
+    rowId: landing.rowId,
+    colId: landing.colId,
+    oldValue: atA.value,
+    newValue: atB.value,
+  };
+  const idx = next.errata.findIndex((e) => e.rowId === entry.rowId && e.colId === entry.colId);
+  if (idx >= 0) next.errata[idx] = entry;
+  else next.errata.push(entry);
+  next.notice = null;
+  return next;
+}
+
+/** 删除清单中的一条 */
+export function removeErrataEntry(state: ProofState, rowId: string, colId: string): ProofState {
+  const next = structuredClone(state);
+  next.errata = next.errata.filter((e) => !(e.rowId === rowId && e.colId === colId));
+  next.notice = null;
+  return next;
+}
+
+/** 清空勘误清单与上次更正稿 */
+export function clearErrata(state: ProofState): ProofState {
+  const next = structuredClone(state);
+  next.errata = [];
+  next.correctedSource = null;
+  next.notice = null;
+  return next;
+}
+
+/**
+ * 按两份已载入稿复核清单并整批应用。
+ * - 任一位置缺失、原值/更正值漂移、待拆格宽/高超 4：逐项指出并整批退回，当前 A 稿原样保留。
+ * - 通过：用更正版替换 A 槽（落点按行列编号续读），产出可再次载入的 JSON。
+ */
+export function applyErrataBatch(state: ProofState): { state: ProofState; result: ApplyErrataResult } {
+  const layoutA = state.slots.A.layout;
+  const layoutB = state.slots.B.layout;
+  const rawA = state.slots.A.raw;
+  if (!layoutA || !layoutB || !rawA) {
+    const next = structuredClone(state);
+    next.notice = '需先载入 A、B 两份稿件才能应用勘误';
+    return {
+      state: next,
+      result: { ok: false, rejections: [{ rowId: '-', colId: '-', reason: next.notice }] },
+    };
+  }
+  if (state.errata.length === 0) {
+    const next = structuredClone(state);
+    next.notice = '勘误清单为空，没有可应用的更正';
+    return {
+      state: next,
+      result: { ok: false, rejections: [{ rowId: '-', colId: '-', reason: next.notice }] },
+    };
+  }
+
+  const result = applyErrata(layoutA, rawA, layoutB, state.errata);
+  if (!result.ok) {
+    const next = structuredClone(state);
+    next.notice = `勘误整批退回，当前 A 稿保留未改：共 ${result.rejections.length} 处问题`;
+    return { state: next, result };
+  }
+
+  const next = structuredClone(state);
+  next.slots.A.source = result.source;
+  next.slots.A.layout = result.layout;
+  next.slots.A.raw = result.corrected;
+  next.slots.A.error = null;
+  next.correctedSource = result.source;
+  next.errata = [];
+  // 当前活动稿可能是 B；若落点在更正后的 A 中仍有效则保持，否则回到首格
+  if (next.active === 'A' && next.landing) {
+    if (isValidLanding(result.layout, next.landing)) {
+      announce(next, result.layout, next.landing);
+    } else {
+      next.landing = firstLanding(result.layout);
+      announce(next, result.layout, next.landing);
+    }
+  }
+  next.notice = `勘误已应用：A 稿已替换为更正版（${result.splitCells.length} 个合并格被拆开），可复制导出 JSON 再次载入`;
+  return { state: next, result };
+}
+
+export type { CellValue };

@@ -1,0 +1,29 @@
+{
+  "name": "勘误演示 A（含合并格与多值类型）",
+  "rowCount": 3,
+  "colCount": 3,
+  "rowIds": ["r1", "r2", "r3"],
+  "colIds": ["c1", "c2", "c3"],
+  "columnHeaders": [
+    { "id": "ch-g", "text": "全年", "layer": 0, "start": 0, "span": 3 },
+    { "id": "ch-1", "text": "一季度", "layer": 1, "start": 0 },
+    { "id": "ch-2", "text": "二季度", "layer": 1, "start": 1 },
+    { "id": "ch-3", "text": "三季度", "layer": 1, "start": 2 }
+  ],
+  "rowHeaders": [
+    { "id": "rh-g", "text": "门店", "layer": 0, "start": 0, "span": 3 },
+    { "id": "rh-1", "text": "甲店", "layer": 1, "start": 0 },
+    { "id": "rh-2", "text": "乙店", "layer": 1, "start": 1 },
+    { "id": "rh-3", "text": "丙店", "layer": 1, "start": 2 }
+  ],
+  "cells": [
+    { "rowId": "r1", "colId": "c1", "value": 100 },
+    { "rowId": "r1", "colId": "c2", "value": true },
+    { "rowId": "r1", "colId": "c3", "value": "待核" },
+    { "rowId": "r2", "colId": "c1", "value": "合并同值", "width": 2 },
+    { "rowId": "r2", "colId": "c3" },
+    { "rowId": "r3", "colId": "c1", "value": "300" },
+    { "rowId": "r3", "colId": "c2", "value": false },
+    { "rowId": "r3", "colId": "c3", "value": null }
+  ]
+}

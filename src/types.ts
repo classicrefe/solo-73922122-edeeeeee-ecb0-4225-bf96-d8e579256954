@@ -23,6 +23,9 @@ export interface RawHeaderCell {
   layerSpan?: number;
 }
 
+/** JSON 数据格允许的值类型；字段缺省按 null 处理，应用勘误时原样保留类型 */
+export type CellValue = string | number | boolean | null;
+
 /** 原始数据单元格：rowId+colId 是合并前单格坐标，width/height 构成合并矩形 */
 export interface RawDataCell {
   /** 稳定单元格编号（可选，仅用于检查重复） */
@@ -33,7 +36,7 @@ export interface RawDataCell {
   width?: number;
   /** 纵向（行方向）跨度，缺省 1 */
   height?: number;
-  value?: string | number | boolean | null;
+  value?: CellValue;
 }
 
 export interface RawDraft {
@@ -62,7 +65,10 @@ export interface DataCell extends RawDataCell {
   id: string;
   width: number;
   height: number;
+  /** 展示用值（布尔转“是/否”，null/缺省转空串） */
   value: string;
+  /** 原始 JSON 值（字段缺省归一为 null），勘误应用时据此保留 JSON 值类型 */
+  rawValue: CellValue;
   /** 合并矩形覆盖到的全部单格坐标（含自身） */
   covers: Array<{ rowIndex: number; colIndex: number }>;
 }
@@ -125,7 +131,45 @@ export interface SlotState {
   layout: Layout | null;
   /** 最近一次载入/替换失败的原因 */
   error: string | null;
+  /** 最近一次成功载入的原始 JSON（用于勘误应用后再导出，保留值类型） */
+  raw: RawDraft | null;
 }
+
+/** 一条勘误：校对员在 A 稿上按 (rowId, colId) 选出的待更正单格 */
+export interface ErrataEntry {
+  rowId: string;
+  colId: string;
+  /** 记录清单时 A 稿该单格的原始 JSON 值 */
+  oldValue: CellValue;
+  /** 记录清单时 B 稿同编号单格的原始 JSON 值（B 缺位置时为 null） */
+  newValue: CellValue;
+}
+
+/** 一次整批应用被退回的逐项原因（位置 + 原因） */
+export interface ErrataRejection {
+  rowId: string;
+  colId: string;
+  reason: string;
+}
+
+export interface ApplyErrataSuccess {
+  ok: true;
+  /** 更正后的完整 A 稿（可再次载入/导出） */
+  corrected: RawDraft;
+  /** 更正稿的规整布局（用于直接替换 A 槽，无需再走一次文本载入） */
+  layout: Layout;
+  /** 更正稿的 JSON 文本 */
+  source: string;
+  /** 因改后值不同而被拆开的原合并格锚点 */
+  splitCells: Array<{ rowId: string; colId: string }>;
+}
+
+export interface ApplyErrataFailure {
+  ok: false;
+  rejections: ErrataRejection[];
+}
+
+export type ApplyErrataResult = ApplyErrataSuccess | ApplyErrataFailure;
 
 export interface ProofState {
   slots: Record<SlotId, SlotState>;
@@ -135,4 +179,8 @@ export interface ProofState {
   announcement: string | null;
   /** 换稿/替换失败时的提示原因；成功后置空 */
   notice: string | null;
+  /** 勘误清单（按加入顺序） */
+  errata: ErrataEntry[];
+  /** 最近一次成功应用勘误后导出的 JSON 文本 */
+  correctedSource: string | null;
 }

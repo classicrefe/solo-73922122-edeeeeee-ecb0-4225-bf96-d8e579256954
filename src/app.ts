@@ -1,8 +1,30 @@
 import './style.css';
-import { currentReading, initialState, loadDraft, moveLanding, setLanding, switchSlot } from './store';
-import type { HeaderCell, ProofState, SlotId } from './types';
+import { formatValue } from './errata';
+import {
+  addErrataEntry,
+  applyErrataBatch,
+  clearErrata,
+  currentReading,
+  initialState,
+  loadDraft,
+  moveLanding,
+  removeErrataEntry,
+  setLanding,
+  switchSlot,
+} from './store';
+import type { ApplyErrataResult, HeaderCell, ProofState, SlotId } from './types';
 
 const SLOT_IDS: SlotId[] = ['A', 'B'];
+
+/** 稿件 JSON 是不可信输入，拼入 innerHTML 前统一转义 */
+function escapeHtml(v: string): string {
+  return v
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
 
 export interface MountedApp {
   dispose: () => void;
@@ -31,6 +53,29 @@ export function mount(root: HTMLElement): MountedApp {
 
       <section class="panel" id="notice-panel" hidden>
         <div class="notice" id="notice" role="status"></div>
+      </section>
+
+      <section class="panel" id="errata-panel">
+        <h2>勘误清单</h2>
+        <p class="hint">
+          在 A 稿数据格上定位落点（合并格可落在任意成员单格），点“把当前落点加入清单”；
+          更正值自动取自 B 稿同编号单格。应用时按两份<b>当前已载入</b>的稿复核：
+          位置缺失或原值/更正值有变即逐项指出并整批退回，A 稿保留不改。
+        </p>
+        <div class="btn-row">
+          <button type="button" id="btn-add-errata" disabled>把当前落点加入清单（取 B 稿值）</button>
+          <button type="button" class="secondary" id="btn-apply-errata" disabled>复核并整批应用勘误</button>
+          <button type="button" class="secondary" id="btn-clear-errata" disabled>清空清单</button>
+        </div>
+        <div class="table-scroll" id="errata-host" style="margin-top:10px"></div>
+        <div id="errata-rejections" class="rejections" hidden></div>
+        <div id="export-block" hidden style="margin-top:12px">
+          <div class="slot-title">
+            <strong>更正版 A 稿 JSON（可复制后再次载入）</strong>
+            <button type="button" class="secondary" id="btn-copy-json">复制 JSON</button>
+          </div>
+          <textarea id="corrected-json" class="json-input" readonly aria-label="更正版 A 稿 JSON"></textarea>
+        </div>
       </section>
 
       <section class="panel reading-panel">
@@ -73,6 +118,14 @@ export function mount(root: HTMLElement): MountedApp {
   const rColh = root.querySelector<HTMLElement>('#r-colh')!;
   const rValue = root.querySelector<HTMLElement>('#r-value')!;
   const rText = root.querySelector<HTMLElement>('#r-text')!;
+  const btnAddErrata = root.querySelector<HTMLButtonElement>('#btn-add-errata')!;
+  const btnApplyErrata = root.querySelector<HTMLButtonElement>('#btn-apply-errata')!;
+  const btnClearErrata = root.querySelector<HTMLButtonElement>('#btn-clear-errata')!;
+  const errataHost = root.querySelector<HTMLDivElement>('#errata-host')!;
+  const errataRejections = root.querySelector<HTMLDivElement>('#errata-rejections')!;
+  const exportBlock = root.querySelector<HTMLElement>('#export-block')!;
+  const correctedJson = root.querySelector<HTMLTextAreaElement>('#corrected-json')!;
+  const btnCopyJson = root.querySelector<HTMLButtonElement>('#btn-copy-json')!;;
 
   function renderSlots(): void {
     for (const id of SLOT_IDS) {
@@ -145,10 +198,75 @@ export function mount(root: HTMLElement): MountedApp {
       return;
     }
     noticePanel.hidden = false;
-    const isError = /未更新|拒绝|无法切换/.test(state.notice);
+    const isError = /未更新|拒绝|无法切换|退回|无法|没有可|为空/.test(state.notice);
     noticeEl.className = `notice ${isError ? 'error' : 'info'}`;
     noticeEl.textContent = state.notice;
     if (isError) liveAlert.textContent = state.notice;
+  }
+
+  let lastRejections: ApplyErrataResult | null = null;
+
+  function renderErrata(): void {
+    const bothLoaded = !!(state.slots.A.layout && state.slots.B.layout);
+    btnAddErrata.disabled = !(bothLoaded && state.active === 'A' && state.landing);
+    btnApplyErrata.disabled = !(bothLoaded && state.errata.length > 0);
+    btnClearErrata.disabled = state.errata.length === 0 && state.correctedSource === null;
+
+    if (state.errata.length === 0) {
+      errataHost.innerHTML = '<p class="hint">清单为空：先在 A 稿上选落点，再加入清单。</p>';
+    } else {
+      const table = document.createElement('table');
+      table.className = 'proof errata-table';
+      table.setAttribute('role', 'table');
+      const thead = document.createElement('thead');
+      thead.innerHTML =
+        '<tr><th scope="col">行编号</th><th scope="col">列编号</th><th scope="col">改前（A 原值）</th><th scope="col">改后（B 更正值）</th><th scope="col">操作</th></tr>';
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      state.errata.forEach((e) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${escapeHtml(e.rowId)}</td>
+          <td>${escapeHtml(e.colId)}</td>
+          <td class="cell-old">${escapeHtml(formatValue(e.oldValue))}</td>
+          <td class="cell-new">${escapeHtml(formatValue(e.newValue))}</td>
+          <td></td>`;
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'secondary';
+        del.textContent = '移除';
+        del.dataset.action = 'remove-errata';
+        del.dataset.rowId = e.rowId;
+        del.dataset.colId = e.colId;
+        tr.lastElementChild!.appendChild(del);
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      errataHost.innerHTML = '';
+      errataHost.appendChild(table);
+    }
+
+    if (lastRejections && !lastRejections.ok) {
+      errataRejections.hidden = false;
+      errataRejections.innerHTML =
+        `<div class="rej-title">整批退回，当前 A 稿保留未改，共 ${lastRejections.rejections.length} 处：</div>` +
+        '<ul>' +
+        lastRejections.rejections
+          .map((x) => `<li>行 ${escapeHtml(x.rowId)}，列 ${escapeHtml(x.colId)}：${escapeHtml(x.reason)}</li>`)
+          .join('') +
+        '</ul>';
+    } else {
+      errataRejections.hidden = true;
+      errataRejections.innerHTML = '';
+    }
+
+    if (state.correctedSource) {
+      exportBlock.hidden = false;
+      correctedJson.value = state.correctedSource;
+    } else {
+      exportBlock.hidden = true;
+      correctedJson.value = '';
+    }
   }
 
   function renderTable(): void {
@@ -164,6 +282,7 @@ export function mount(root: HTMLElement): MountedApp {
     const layout = activeLayout;
     const landingRow = layout.rowIds.indexOf(state.landing.rowId);
     const landingCol = layout.colIds.indexOf(state.landing.colId);
+    const errataKeys = new Set(state.errata.map((e) => `${e.rowId}\u0000${e.colId}`));
 
     const table = document.createElement('table');
     table.className = 'proof';
@@ -228,6 +347,9 @@ export function mount(root: HTMLElement): MountedApp {
         td.dataset.anchorRow = layout.rowIds[r];
         td.dataset.anchorCol = layout.colIds[c];
         if (isLanding) td.classList.add('landing');
+        if (cell.covers.some((p) => errataKeys.has(`${layout.rowIds[p.rowIndex]}\u0000${layout.colIds[p.colIndex]}`))) {
+          td.classList.add('errata-marked');
+        }
         td.setAttribute('role', 'gridcell');
         td.setAttribute(
           'aria-label',
@@ -248,6 +370,7 @@ export function mount(root: HTMLElement): MountedApp {
     renderSlots();
     renderReading();
     renderNotice();
+    renderErrata();
     renderTable();
   }
 
@@ -265,12 +388,50 @@ export function mount(root: HTMLElement): MountedApp {
     if (target.dataset.action === 'load') {
       const ta = slotGrid.querySelector<HTMLTextAreaElement>(`textarea[data-slot="${slotId}"]`);
       state = loadDraft(state, slotId, ta?.value ?? '');
+      lastRejections = null;
       render();
       focusLandingCell();
     } else if (target.dataset.action === 'switch') {
       state = switchSlot(state, slotId);
       render();
       focusLandingCell();
+    } else if (target.dataset.action === 'remove-errata') {
+      state = removeErrataEntry(state, target.dataset.rowId!, target.dataset.colId!);
+      lastRejections = null;
+      render();
+    }
+  }
+
+  function onErrataClick(ev: MouseEvent): void {
+    if (!root.isConnected) return;
+    const btn = (ev.target as HTMLElement).closest?.('button') as HTMLButtonElement | null;
+    if (!btn) return;
+    if (btn === btnAddErrata) {
+      if (!state.landing) return;
+      state = addErrataEntry(state, { ...state.landing });
+      lastRejections = null;
+      render();
+    } else if (btn === btnApplyErrata) {
+      const out = applyErrataBatch(state);
+      state = out.state;
+      lastRejections = out.result;
+      render();
+      focusLandingCell();
+    } else if (btn === btnClearErrata) {
+      state = clearErrata(state);
+      lastRejections = null;
+      render();
+    } else if (btn === btnCopyJson) {
+      correctedJson.select();
+      try {
+        navigator.clipboard?.writeText(correctedJson.value);
+        btn.textContent = '已复制';
+        window.setTimeout(() => {
+          btn.textContent = '复制 JSON';
+        }, 1200);
+      } catch {
+        // 剪贴板不可用时保持文本框可手动全选复制
+      }
     }
   }
 
@@ -309,6 +470,7 @@ export function mount(root: HTMLElement): MountedApp {
   root.addEventListener('click', onActionClick);
   root.addEventListener('keydown', onKeydown);
   root.addEventListener('click', onCellClick);
+  root.addEventListener('click', onErrataClick);
 
   render();
 
@@ -317,6 +479,7 @@ export function mount(root: HTMLElement): MountedApp {
       root.removeEventListener('click', onActionClick);
       root.removeEventListener('keydown', onKeydown);
       root.removeEventListener('click', onCellClick);
+      root.removeEventListener('click', onErrataClick);
       mountedRoots.delete(root);
     },
   };

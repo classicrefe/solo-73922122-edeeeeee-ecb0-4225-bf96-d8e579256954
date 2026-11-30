@@ -38,7 +38,7 @@ function fireKey(el: EventTarget, key: string): void {
 
 describe('DOM 端到端：挂载、合并格导航、aria-live 播报', () => {
   it('挂载后展示输入区、两个 aria-live 区域与禁用的导航按钮', () => {
-    expect(root.querySelectorAll('textarea.json-input').length).toBe(2);
+    expect(root.querySelectorAll('textarea[data-slot]').length).toBe(2);
     expect(get('#live-announce').getAttribute('aria-live')).toBe('polite');
     expect(get('#live-alert').getAttribute('aria-live')).toBe('assertive');
     expect(get('#table-host').textContent).toContain('请先载入');
@@ -167,5 +167,127 @@ describe('DOM 端到端：挂载、合并格导航、aria-live 播报', () => {
     loadByButton('A');
     expect(get('#live-alert').textContent).toContain('JSON 解析失败');
     expect(get('#r-text').textContent).toBe('食品类，坚果，东区，一季度，10');
+  });
+
+  describe('勘误工作流', () => {
+    function loadBoth(): void {
+      root.querySelector<HTMLTextAreaElement>('textarea[data-slot="A"]')!.value = src('draft-a.json');
+      loadByButton('A');
+      root.querySelector<HTMLTextAreaElement>('textarea[data-slot="B"]')!.value = src('draft-b.json');
+      loadByButton('B');
+    }
+
+    function errataRows(): number {
+      return root.querySelectorAll('#errata-host table.errata-table tbody tr').length;
+    }
+
+    it('清单登记、改前改后展示、格上标记与导出区', () => {
+      loadBoth();
+      const addBtn = get('#btn-add-errata') as HTMLButtonElement;
+      const applyBtn = get('#btn-apply-errata') as HTMLButtonElement;
+      expect(addBtn.disabled).toBe(false);
+      expect(applyBtn.disabled).toBe(true); // 清单为空
+
+      // 初始落点 r1/Q1，登记一条（A、B 同值）
+      addBtn.click();
+      expect(errataRows()).toBe(1);
+      let firstRow = root.querySelector('#errata-host tbody tr')!;
+      expect(firstRow.children[0].textContent).toBe('r1');
+      expect(firstRow.children[1].textContent).toBe('Q1');
+      expect(firstRow.children[2].textContent).toContain('10');
+      expect(firstRow.children[3].textContent).toContain('10');
+      // 数据格上出现勘误标记
+      expect(get('td.cell.errata-marked')).toBeTruthy();
+
+      // 走到 r1/Q4 再登记（A=11，B=11（改））
+      const cell = get('td.cell.landing');
+      fireKey(cell, 'ArrowRight');
+      fireKey(get('td.cell.landing'), 'ArrowRight');
+      fireKey(get('td.cell.landing'), 'ArrowRight');
+      expect(get('#r-landing').textContent).toContain('Q4');
+      addBtn.click();
+      expect(errataRows()).toBe(2);
+      const rows = root.querySelectorAll('#errata-host tbody tr');
+      expect(rows[1].children[2].textContent).toContain('"11"');
+      expect(rows[1].children[3].textContent).toContain('11（改）');
+      expect(applyBtn.disabled).toBe(false);
+
+      // 移除第一条
+      (rows[0].querySelector('button[data-action="remove-errata"]') as HTMLButtonElement).click();
+      expect(errataRows()).toBe(1);
+    });
+
+    it('换稿到 B 再回 A 后应用：合并格按最少矩形拆开，A 被替换，JSON 可再载入', () => {
+      loadBoth();
+      // 第一条：r4/Q2，A 属“跨季合并”(Q2-Q3)，B 的 r4/Q2 为“42（原合并已拆开）”
+      get('td[data-anchor-row="r4"][data-anchor-col="Q2"]').click();
+      expect(get('#r-landing').textContent).toContain('r4');
+      (get('#btn-add-errata') as HTMLButtonElement).click();
+      // 第二条：普通格 r1/Q4，A=11，B=11（改）
+      get('td[data-anchor-row="r1"][data-anchor-col="Q4"]').click();
+      (get('#btn-add-errata') as HTMLButtonElement).click();
+      expect(errataRows()).toBe(2);
+
+      // 切到 B 稿核对更正值，再切回 A
+      root.querySelector<HTMLButtonElement>('button[data-action="switch"][data-slot="B"]')!.click();
+      expect(get('#r-slot').textContent).toContain('稿件 B');
+      root.querySelector<HTMLButtonElement>('button[data-action="switch"][data-slot="A"]')!.click();
+      expect(get('#r-slot').textContent).toContain('稿件 A');
+
+      (get('#btn-apply-errata') as HTMLButtonElement).click();
+
+      // 成功提示进 notice；退回区隐藏；导出区出现且内容是合法 JSON
+      expect(get('#notice').textContent).toContain('勘误已应用');
+      expect(get('#errata-rejections').hidden).toBe(true);
+      const exportTa = get('#corrected-json') as HTMLTextAreaElement;
+      expect(exportTa.value).toContain('勘误版');
+      const reparsed = JSON.parse(exportTa.value) as { rowIds: string[] };
+      expect(reparsed.rowIds).toEqual(['r1', 'r2', 'r3', 'r4']); // A 的行列顺序保留
+
+      // A 稿表格已重渲染：r1/Q4 显示更正值
+      const r1q4 = get('td[data-anchor-row="r1"][data-anchor-col="Q4"]');
+      expect(r1q4.textContent).toContain('11（改）');
+      // 原 r4 的 Q2-Q3 合并已拆成两个单格（Q2 取 B 值，Q3 保留 A 原值 43 之邻——Q3 仍为“跨季合并”旧值）
+      expect(get('td[data-anchor-row="r4"][data-anchor-col="Q3"]')).toBeTruthy();
+      const q2 = get('td[data-anchor-row="r4"][data-anchor-col="Q2"]') as HTMLTableCellElement;
+      expect(q2.colSpan).toBe(1);
+      expect(q2.textContent).toContain('42（原合并已拆开）');
+      // 未选位置 r3 的合并格原样保留
+      const r3 = get('td[data-anchor-row="r3"][data-anchor-col="Q1"]') as HTMLTableCellElement;
+      expect(r3.colSpan).toBe(2);
+      // 清单已清空
+      expect(errataRows()).toBe(0);
+      expect(get('#errata-host').textContent).toContain('清单为空');
+    });
+
+    it('应用被退回：逐项列出位置与原因，assertive 播报，A 稿表格不变', () => {
+      loadBoth();
+      get('td[data-anchor-row="r1"][data-anchor-col="Q4"]').click();
+      (get('#btn-add-errata') as HTMLButtonElement).click();
+
+      // 把 B 稿换成更正值已漂移的版本（结构仍合法）
+      const taB = root.querySelector<HTMLTextAreaElement>('textarea[data-slot="B"]')!;
+      const mutated = JSON.parse(taB.value) as Record<string, unknown> & {
+        cells: Array<Record<string, unknown>>;
+      };
+      mutated.cells = mutated.cells.map((c) =>
+        c.rowId === 'r1' && c.colId === 'Q4' ? { ...c, value: '漂移值' } : c,
+      );
+      taB.value = JSON.stringify(mutated);
+      loadByButton('B');
+
+      const beforeText = get('td[data-anchor-row="r1"][data-anchor-col="Q4"]').textContent;
+      (get('#btn-apply-errata') as HTMLButtonElement).click();
+
+      expect(get('#errata-rejections').hidden).toBe(false);
+      expect(get('#errata-rejections').textContent).toContain('r1');
+      expect(get('#errata-rejections').textContent).toContain('Q4');
+      expect(get('#errata-rejections').textContent).toContain('不一致');
+      expect(get('#live-alert').textContent).toContain('整批退回');
+      // A 稿保留：值未变、清单仍在
+      expect(get('td[data-anchor-row="r1"][data-anchor-col="Q4"]').textContent).toBe(beforeText);
+      expect(errataRows()).toBe(1);
+      expect(get('#export-block').hidden).toBe(true);
+    });
   });
 });

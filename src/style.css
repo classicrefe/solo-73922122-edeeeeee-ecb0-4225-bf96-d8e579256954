@@ -209,6 +209,14 @@ table.proof td.cell.landing {
   font-weight: 700;
 }
 
+table.proof td.cell.errata-marked {
+  box-shadow: inset 0 0 0 2px var(--ok);
+}
+
+table.proof td.cell.errata-marked.landing {
+  outline: 3px solid var(--accent);
+}
+
 table.proof td.cell:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: -3px;
@@ -248,6 +256,56 @@ table.proof td.cell:focus-visible {
   background: var(--accent-soft);
   color: var(--accent);
   border: 1px solid var(--accent);
+}
+
+table.errata-table {
+  table-layout: auto;
+  min-width: 0;
+}
+
+table.errata-table th,
+table.errata-table td {
+  min-width: 0;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+td.cell-old {
+  color: var(--danger);
+}
+
+td.cell-new {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.rejections {
+  margin-top: 10px;
+  border: 1px solid var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.rejections .rej-title {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.rejections ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+#corrected-json {
+  min-height: 200px;
+  margin-top: 8px;
+}
+
+#export-block .slot-title {
+  font-size: 14px;
 }
 
 .visually-hidden {

@@ -1,4 +1,5 @@
 import type {
+  CellValue,
   DataCell,
   HeaderCell,
   Layout,
@@ -27,6 +28,13 @@ function normalizeValue(v: unknown): string {
   if (v === null || v === undefined) return '';
   if (typeof v === 'boolean') return v ? '是' : '否';
   return String(v);
+}
+
+/** 数据格 value 仅允许字符串/数字/布尔/null；字段缺省（undefined）按 null 处理 */
+function isCellValue(v: unknown): v is CellValue {
+  if (v === null) return true;
+  const t = typeof v;
+  return t === 'string' || t === 'number' || t === 'boolean';
 }
 
 interface Occupancy<T> {
@@ -242,6 +250,10 @@ export function parseDraft(input: unknown): ParseResult {
         errors.push(`${where} 缺少 colId`);
         return;
       }
+      if (c.value !== undefined && !isCellValue(c.value)) {
+        errors.push(`${where} 的 value 只允许字符串、数字、布尔或 null（对象/数组不支持）`);
+        return;
+      }
       const r0 = rowIndexById.get(c.rowId);
       const c0 = colIndexById.get(c.colId);
       if (r0 === undefined) {
@@ -288,6 +300,7 @@ export function parseDraft(input: unknown): ParseResult {
         width,
         height,
         value: normalizeValue(c.value),
+        rawValue: c.value === undefined ? null : c.value,
         covers,
       };
       cells.push(cell);

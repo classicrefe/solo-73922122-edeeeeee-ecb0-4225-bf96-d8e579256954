@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "双稿 JSON 排版校样页：合并格方向键导航、表头读屏文案、按稳定编号换稿续读",
+  "description": "双稿 JSON 排版校样页：合并格方向键导航、表头读屏文案、按稳定编号换稿续读、勘误清单双稿复核与整批应用",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
